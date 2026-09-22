@@ -53,7 +53,7 @@ export function MiniMarketOverview({ onTokenClick }: { onTokenClick?: (symbol: s
         </h3>
         <button onClick={() => onTokenClick?.('')} className="text-xs font-medium text-gold hover:underline">View charts →</button>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {tokens.map((t, i) => (
           <MiniTokenCard key={t.symbol} token={t} delay={i * 0.05} onClick={() => onTokenClick?.(t.symbol)} />
         ))}
@@ -72,7 +72,7 @@ function MiniTokenCard({ token, delay, onClick }: { token: TokenInfo; delay: num
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay }}
       onClick={onClick}
-      className="group glass-card rounded-2xl p-4 text-left transition-all hover:shadow-gold hover:border-gold/30"
+      className="group glass-card rounded-2xl p-3 text-left transition-all hover:shadow-gold hover:border-gold/30 sm:p-4"
     >
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">

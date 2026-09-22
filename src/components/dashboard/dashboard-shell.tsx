@@ -119,7 +119,7 @@ export function DashboardShell() {
       <Sidebar />
       <div className="lg:pl-64">
         <Topbar />
-        <main className="mx-auto max-w-7xl px-4 py-6 pb-24 sm:px-6">
+        <main className="mx-auto max-w-7xl px-3 py-4 pb-24 sm:px-6 sm:py-6">
           <AnimatePresence mode="wait">
             <motion.div
               key={view}

@@ -21,7 +21,7 @@ export function OverviewView() {
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
-          className="relative overflow-hidden rounded-2xl gradient-border glass-card p-6 lg:col-span-2"
+          className="relative overflow-hidden rounded-2xl gradient-border glass-card p-4 sm:p-6 lg:col-span-2"
         >
           <div className="bg-gold-glow pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full opacity-40" />
           <div className="relative">
@@ -35,13 +35,13 @@ export function OverviewView() {
                 {balanceHidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
-            <motion.div key={`${totalUsd}-${balanceHidden}`} initial={{ opacity: 0.5 }} animate={{ opacity: 1 }} className="mt-2 text-3xl font-bold tracking-tight tabular-nums sm:text-4xl">
+            <motion.div key={`${totalUsd}-${balanceHidden}`} initial={{ opacity: 0.5 }} animate={{ opacity: 1 }} className="mt-2 text-2xl font-bold tracking-tight tabular-nums sm:text-3xl lg:text-4xl">
               <span className="text-foreground">{balanceHidden ? '******' : formatUsd(totalUsd)}</span>
             </motion.div>
             <div className="mt-1 flex items-center gap-1.5 text-xs text-up">
               <TrendingUp className="h-3.5 w-3.5" /> Ready to trade
             </div>
-            <div className="mt-5 grid grid-cols-3 gap-2">
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
               <Button className="h-11 bg-[#2a1f1a] font-semibold text-white hover:bg-[#3a2a22]" onClick={() => openDeposit('USDT')}>
                 <ArrowDownToLine className="mr-1 h-4 w-4" /> Deposit
               </Button>
@@ -51,7 +51,7 @@ export function OverviewView() {
               <Button variant="outline" className="h-11 border-border bg-secondary/40 text-foreground hover:bg-secondary/60" onClick={() => openBuy()}>
                 <ShoppingCart className="mr-1 h-4 w-4" /> Buy USDT
               </Button>
-              <Button variant="outline" className="h-11 col-span-3 border-border bg-secondary/40 text-foreground hover:bg-secondary/60" onClick={() => openWithdraw('USDT')}>
+              <Button variant="outline" className="h-11 border-border bg-secondary/40 text-foreground hover:bg-secondary/60 sm:col-span-3" onClick={() => openWithdraw('USDT')}>
                 <Send className="mr-1 h-4 w-4" /> Transfer
               </Button>
             </div>
@@ -63,7 +63,7 @@ export function OverviewView() {
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.05 }}
-          className="relative overflow-hidden rounded-2xl gradient-border glass-card p-6"
+          className="relative overflow-hidden rounded-2xl gradient-border glass-card p-4 sm:p-6"
         >
           <div className="bg-gold-glow pointer-events-none absolute -bottom-12 -right-12 h-40 w-40 rounded-full opacity-30" />
           <div className="relative">
@@ -99,7 +99,7 @@ export function OverviewView() {
       <MiniMarketOverview onTokenClick={(symbol) => symbol && openTokenDetail(symbol)} />
 
       {/* Quick stats row */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
         <QuickStat icon={LineChart} label="Markets" value="5" onClick={() => setView('markets')} />
         <QuickStat icon={ArrowLeftRight} label="Exchange" value="Swap" onClick={() => setView('exchange')} />
         <QuickStat icon={Plus} label="Wallet" value="Assets" onClick={() => setView('wallet')} />
@@ -185,7 +185,7 @@ function LiveRateDisplay() {
           className="flex items-baseline gap-1"
         >
           <span className="text-[11px] uppercase tracking-wider text-muted-foreground">1 USDT =</span>
-          <span className="text-4xl font-extrabold tabular-nums text-[#F6465D]">{rate.toFixed(5)}</span>
+          <span className="text-2xl font-extrabold tabular-nums text-[#F6465D] sm:text-3xl lg:text-4xl">{rate.toFixed(5)}</span>
           <span className="text-sm font-bold text-muted-foreground">ETB</span>
         </motion.div>
       </div>
@@ -212,7 +212,7 @@ function LiveRateDisplay() {
       {/* Mini sparkline */}
       {rates.length > 1 && (
         <div className="mt-3 flex justify-center">
-          <svg width={w} height={h} className="overflow-visible">
+          <svg width="100%" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid meet" className="max-w-[240px]" style={{ height: 'auto' }}>
             <defs>
               <linearGradient id="rate-spark" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#F0B90B" stopOpacity={0.3} />

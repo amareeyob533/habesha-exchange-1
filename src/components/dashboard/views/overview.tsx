@@ -1,12 +1,13 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { useAuth } from '@/hooks/use-auth'
 import { useUI } from '@/hooks/use-ui'
 import { useLiveRate } from '@/hooks/use-live-rate'
 import { formatUsd, timeAgo } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import { motion } from 'framer-motion'
-import { ArrowDownToLine, ArrowUpFromLine, Send, Plus, TrendingUp, ShoppingCart, LineChart, ArrowLeftRight, TrendingDown, Eye, EyeOff, CreditCard, ArrowRight } from 'lucide-react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { ArrowDownToLine, ArrowUpFromLine, Send, Plus, TrendingUp, ShoppingCart, LineChart, ArrowLeftRight, TrendingDown, Eye, EyeOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MiniMarketOverview } from '@/components/dashboard/views/mini-market'
 
@@ -157,6 +158,77 @@ function QuickStat({ icon: Icon, label, value, onClick }: { icon: any; label: st
  * and next-update countdown. The rate changes between 185 and 187 at
  * random intervals (2/10/30 min).
  */
+/* Auto-sliding cinematic carousel: National Bank of Ethiopia + M_S Trading partnership */
+function CinematicCarousel() {
+  const slides = [
+    {
+      src: '/national-bank.jpg',
+      alt: 'National Bank of Ethiopia',
+      caption: 'Regulated financial ecosystem',
+    },
+    {
+      src: '/partnership.jpg',
+      alt: 'M_S Trading × Habesha Exchange partnership',
+      caption: 'M_S Trading × Habesha Exchange',
+    },
+  ]
+  const [index, setIndex] = useState(0)
+
+  // Auto-slide every 2 seconds
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setIndex((i) => (i + 1) % slides.length)
+    }, 2000)
+    return () => clearInterval(timer)
+  }, [])
+
+  const slide = slides[index]
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ delay: 0.3, duration: 0.6 }}
+      className="relative mt-4 overflow-hidden rounded-xl"
+    >
+      <div className="bg-gold-glow pointer-events-none absolute inset-0 z-10 opacity-20" />
+      <div className="relative" style={{ height: '120px' }}>
+        <AnimatePresence initial={false}>
+          <motion.img
+            key={slide.src}
+            src={slide.src}
+            alt={slide.alt}
+            className="absolute inset-0 h-full w-full object-cover"
+            initial={{ x: '100%' }}
+            animate={{ x: 0 }}
+            exit={{ x: '-100%' }}
+            transition={{ duration: 0.6, ease: 'easeInOut' }}
+          />
+        </AnimatePresence>
+      </div>
+      <div className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-card via-card/30 to-transparent" />
+      <div className="pointer-events-none absolute bottom-2 left-3 z-10 text-[10px] font-semibold text-foreground/80">
+        {slide.caption}
+      </div>
+      {/* Slide indicator dots */}
+      <div className="absolute bottom-2 right-3 z-10 flex gap-1.5">
+        {slides.map((s, i) => (
+          <button
+            key={s.src}
+            type="button"
+            aria-label={`Show ${s.alt}`}
+            onClick={() => setIndex(i)}
+            className={cn(
+              'h-1.5 rounded-full transition-all',
+              i === index ? 'w-4 bg-gold' : 'w-1.5 bg-foreground/30 hover:bg-foreground/50'
+            )}
+          />
+        ))}
+      </div>
+    </motion.div>
+  )
+}
+
 function LiveRateDisplay() {
   const { rate, prevRate, direction, history } = useLiveRate()
   const isUp = direction === 'up'
@@ -230,49 +302,8 @@ function LiveRateDisplay() {
       {/* Bank options */}
       <div className="mt-2 text-center text-[11px] text-muted-foreground">Pay via CBE · Telebirr</div>
 
-      {/* Cinematic bank image */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 0.3, duration: 0.6 }}
-        className="relative mt-4 overflow-hidden rounded-xl"
-      >
-        <div className="bg-gold-glow pointer-events-none absolute inset-0 opacity-20" />
-        <img
-          src="/national-bank.jpg"
-          alt="National Bank of Ethiopia"
-          className="w-full object-cover"
-          style={{ maxHeight: '120px', objectPosition: 'center' }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-card via-card/30 to-transparent" />
-        <div className="absolute bottom-2 left-3 text-[10px] font-semibold text-foreground/80">
-          Regulated financial ecosystem
-        </div>
-      </motion.div>
-
-      {/* Habesha Exchange Mastercard promotional card */}
-      <motion.button
-        type="button"
-        onClick={() => setView('card')}
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ delay: 0.3, duration: 0.6 }}
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
-        className="relative mt-4 flex w-full items-center gap-3 overflow-hidden rounded-xl border border-gold/30 bg-gradient-to-br from-[#1a1410] via-[#221a12] to-[#0f0c08] p-3 text-left transition-colors hover:border-gold/50"
-      >
-        <div className="bg-gold-glow pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full opacity-30" />
-        {/* Mastercard-style chip + icon */}
-        <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-gold/30 to-gold/10 ring-1 ring-gold/30">
-          <CreditCard className="h-5 w-5 text-gold" />
-        </div>
-        <div className="relative min-w-0 flex-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-gold">Habesha Exchange</div>
-          <div className="truncate text-sm font-bold text-foreground">Mastercard</div>
-          <div className="truncate text-[10px] text-muted-foreground">Spend crypto worldwide · Activate now</div>
-        </div>
-        <ArrowRight className="relative h-4 w-4 shrink-0 text-gold" />
-      </motion.button>
+      {/* Cinematic image carousel: National Bank + M_S Trading partnership, auto-slides every 2s */}
+      <CinematicCarousel />
     </div>
   )
 }

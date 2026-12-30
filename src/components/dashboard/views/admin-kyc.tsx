@@ -195,22 +195,25 @@ export function KycAdmin({ refreshKey }: { refreshKey: number }) {
                 </div>
               </div>
 
-              {/* ID documents (front + back) */}
+              {/* Verification documents: ID (front + back) + live camera photos */}
               {a.documents.length > 0 ? (
                 <div className="space-y-3">
-                  <div className="text-[11px] font-semibold text-muted-foreground">ID Documents ({a.documents.length})</div>
+                  <div className="text-[11px] font-semibold text-muted-foreground">Verification Documents ({a.documents.length})</div>
                   {a.documents.map((doc) => (
                     <div key={doc.id} className="space-y-2">
                       <div className="flex items-center justify-between">
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-primary">
-                          {doc.side === 'back' ? 'Back of ID' : 'Front of ID'}
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
+                          {doc.side === 'selfie' ? 'Live Verification Photo' : doc.side === 'back' ? 'Back of ID' : 'Front of ID'}
+                          {doc.side === 'selfie' && (
+                            <span className="rounded-full bg-up/15 px-1.5 py-0.5 text-[8px] font-black tracking-widest text-up ring-1 ring-up/30">LIVE</span>
+                          )}
                         </div>
                         <div className="text-[10px] text-muted-foreground">{doc.fileName}</div>
                       </div>
-                      <div className="rounded-lg border border-border overflow-hidden">
+                      <div className={`rounded-lg border overflow-hidden ${doc.side === 'selfie' ? 'border-up/30' : 'border-border'}`}>
                         <img
                           src={`/api/kyc/document?id=${doc.id}`}
-                          alt={`${doc.side} of ID`}
+                          alt={doc.side === 'selfie' ? 'Live verification photo' : `${doc.side} of ID`}
                           className="w-full max-h-[240px] object-contain bg-black/30"
                         />
                       </div>

@@ -2,233 +2,271 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react'
 import { Button } from '@/components/ui/button'
-import { Camera, Video, Loader2, Check, RefreshCw, AlertCircle } from 'lucide-react'
+import { Camera, Loader2, Check, RefreshCw, AlertCircle, ScanFace } from 'lucide-react'
 import { motion } from 'framer-motion'
 
-interface CameraCaptureProps {
-  /** Called when a recording is captured (webm video blob + thumbnail data URL). */
-  onCaptured: (result: { videoBlob: Blob; thumbnailDataUrl: string }) => void
-  /** Duration of the auto-recorded clip in seconds. */
+interface LiveCameraCaptureProps {
+  /**
+   * Called when the live verification finishes. Contains 1–3 still JPEG
+   * snapshots captured silently from the live preview.
+   * NO video is ever recorded, saved or uploaded.
+   */
+  onCaptured: (result: { snapshots: Blob[] }) => void
+  /** Duration of the verification animation in seconds. */
   duration?: number
-  label?: string
-  hint?: string
+  /** Optional: called when the user chooses to continue without a live photo
+   *  (only offered in the error state, e.g. no camera available). */
+  onSkip?: () => void
 }
 
+type Status = 'starting' | 'ready' | 'recording' | 'done' | 'error'
+
 /**
- * Live camera capture using getUserMedia + MediaRecorder.
- * - Starts the webcam on mount, shows a live preview.
- * - User clicks "Start Recording" → records for `duration` seconds → stops.
- * - Shows a preview (video element) + retake option.
- * - Calls onCaptured with the webm Blob + a thumbnail frame (jpeg data URL).
+ * Live camera verification step.
+ * - Opens the FRONT camera (`facingMode: 'user'`, no audio).
+ * - On "Start": runs a `duration`-second verification sequence with a pulsing
+ *   REC indicator + countdown and a smooth zoom animation on the preview.
+ * - During the sequence it silently captures 1–3 still JPEG snapshots from
+ *   the live <video> into an offscreen canvas (mirrored to match the selfie
+ *   preview, JPEG-compressed). No MediaRecorder, no video file, ever.
+ * - When the sequence ends it stops all camera tracks and reports the
+ *   snapshots via onCaptured.
  */
-export function CameraCapture({ onCaptured, duration = 4, label = 'Live Face Capture', hint = 'Look directly at the camera and stay still' }: CameraCaptureProps) {
+export function LiveCameraCapture({
+  onCaptured,
+  duration = 4,
+  onSkip,
+}: LiveCameraCaptureProps) {
   const liveRef = useRef<HTMLVideoElement>(null)
-  const recorderRef = useRef<MediaRecorder | null>(null)
-  const chunksRef = useRef<Blob[]>([])
   const streamRef = useRef<MediaStream | null>(null)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [status, setStatus] = useState<'starting' | 'ready' | 'recording' | 'done' | 'error'>('starting')
+  const snapshotsRef = useRef<Blob[]>([])
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([])
+  const [status, setStatus] = useState<Status>('starting')
   const [errorMsg, setErrorMsg] = useState('')
-  const [recordingUrl, setRecordingUrl] = useState<string | null>(null)
-  const [thumbnail, setThumbnail] = useState<string | null>(null)
   const [countdown, setCountdown] = useState(duration)
 
-  // Start camera on mount
-  useEffect(() => {
-    let cancelled = false
-    async function start() {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-          audio: false,
-        })
-        if (cancelled) {
-          stream.getTracks().forEach((t) => t.stop())
-          return
-        }
-        streamRef.current = stream
-        if (liveRef.current) {
-          liveRef.current.srcObject = stream
-          await liveRef.current.play().catch(() => {})
-        }
-        setStatus('ready')
-      } catch (err: any) {
-        console.error('Camera error:', err)
-        setErrorMsg(
-          err?.name === 'NotAllowedError'
-            ? 'Camera access was blocked. Please allow camera permission in your browser and reload.'
-            : err?.name === 'NotFoundError'
-            ? 'No camera found. Please connect a camera and try again.'
-            : 'Could not start the camera. ' + (err?.message || ''),
-        )
-        setStatus('error')
+  /** Stop every camera track and clear pending timers. */
+  const stopEverything = useCallback(() => {
+    timersRef.current.forEach(clearTimeout)
+    timersRef.current = []
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    streamRef.current = null
+  }, [])
+
+  /** Start (or restart) the front camera. */
+  const start = useCallback(async () => {
+    setStatus('starting')
+    setErrorMsg('')
+    stopEverything()
+    try {
+      // Front ("user") camera, no microphone — exactly as specified.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user' },
+        audio: false,
+      })
+      streamRef.current = stream
+      if (liveRef.current) {
+        liveRef.current.srcObject = stream
+        await liveRef.current.play().catch(() => {})
       }
+      setStatus('ready')
+    } catch (err: any) {
+      console.error('Camera error:', err)
+      setErrorMsg(
+        err?.name === 'NotAllowedError'
+          ? 'Camera access was blocked. Please allow camera permission in your browser settings, then retry.'
+          : err?.name === 'NotFoundError' || err?.name === 'DevicesNotFoundError'
+          ? 'No camera found on this device. Connect a camera and retry, or continue without the live photo.'
+          : 'Could not start the camera. ' + (err?.message || 'Please retry.'),
+      )
+      setStatus('error')
     }
+  }, [stopEverything])
+
+  // Start camera on mount; stop everything on unmount.
+  useEffect(() => {
     start()
     return () => {
-      cancelled = true
-      if (timerRef.current) clearTimeout(timerRef.current)
-      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
-        try { recorderRef.current.stop() } catch {}
-      }
-      streamRef.current?.getTracks().forEach((t) => t.stop())
+      stopEverything()
     }
-  }, [])
+  }, [start, stopEverything])
 
-  // Capture a thumbnail frame from the live video to a canvas → jpeg data URL.
-  const captureThumbnail = useCallback((): string => {
+  /**
+   * Silently capture ONE still JPEG snapshot from the live <video> element
+   * using an offscreen canvas. The image is mirrored horizontally so it
+   * matches what the user sees in the selfie preview.
+   */
+  const captureSnapshot = useCallback((): Blob | null => {
     const video = liveRef.current
-    if (!video) return ''
+    if (!video || !video.videoWidth || !video.videoHeight) return null
     const canvas = document.createElement('canvas')
-    canvas.width = 320
-    canvas.height = 240
+    const w = Math.min(640, video.videoWidth)
+    const h = Math.round((w * video.videoHeight) / video.videoWidth)
+    canvas.width = w
+    canvas.height = h
     const ctx = canvas.getContext('2d')
-    if (!ctx) return ''
-    // Mirror to match the preview (selfie)
-    ctx.translate(canvas.width, 0)
+    if (!ctx) return null
+    // Mirror horizontally to match the selfie preview.
+    ctx.translate(w, 0)
     ctx.scale(-1, 1)
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.8)
+    ctx.drawImage(video, 0, 0, w, h)
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.82)
+    const base64 = dataUrl.split(',')[1]
+    if (!base64) return null
+    const binary = atob(base64)
+    const bytes = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+    return new Blob([bytes], { type: 'image/jpeg' })
   }, [])
 
-  const startRecording = useCallback(() => {
+  /** Run the verification sequence: countdown + zoom + silent snapshots. */
+  const runVerification = useCallback(() => {
     if (!streamRef.current) return
-    chunksRef.current = []
+    snapshotsRef.current = []
     setCountdown(duration)
     setStatus('recording')
 
-    // Pick a supported mime type
-    let mimeType = 'video/webm;codecs=vp9'
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = 'video/webm;codecs=vp8'
-      if (!MediaRecorder.isTypeSupported(mimeType)) mimeType = 'video/webm'
-    }
+    // Countdown: duration → 1 (e.g. 00:04 → 00:01).
+    const tick = setInterval(() => {
+      setCountdown((c) => (c > 1 ? c - 1 : 1))
+    }, 1000)
+    timersRef.current.push(setTimeout(() => clearInterval(tick), duration * 1000))
 
-    try {
-      const recorder = new MediaRecorder(streamRef.current, {
-        mimeType,
-        // Limit bitrate so a 4s clip stays small enough for upload/storage.
-        videoBitsPerSecond: 1_500_000, // ~1.5 Mbps → ~750KB per 4s clip
-      })
-      recorderRef.current = recorder
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunksRef.current.push(e.data)
-      }
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: 'video/webm' })
-        const url = URL.createObjectURL(blob)
-        setRecordingUrl(url)
-        const thumb = captureThumbnail()
-        setThumbnail(thumb)
-        onCaptured({ videoBlob: blob, thumbnailDataUrl: thumb })
+    // Silent still snapshots while the animation runs (1–3 JPEGs).
+    const at = (ms: number) =>
+      timersRef.current.push(
+        setTimeout(() => {
+          const snap = captureSnapshot()
+          if (snap && snapshotsRef.current.length < 3) snapshotsRef.current.push(snap)
+        }, ms),
+      )
+    at(1100)
+    at(2200)
+    at(3300)
+
+    // End of sequence: stop ALL camera tracks, then hand over the snapshots.
+    timersRef.current.push(
+      setTimeout(() => {
+        clearInterval(tick)
+        stopEverything()
+        if (snapshotsRef.current.length === 0) {
+          // Extremely rare (camera produced no frames) — let the user retry.
+          setErrorMsg('Live photo could not be captured. Please retry.')
+          setStatus('error')
+          return
+        }
         setStatus('done')
-      }
-      recorder.start()
-      // Countdown
-      let remaining = duration
-      const interval = setInterval(() => {
-        remaining -= 1
-        setCountdown(remaining)
-        if (remaining <= 0) clearInterval(interval)
-      }, 1000)
-      // Auto-stop after duration
-      timerRef.current = setTimeout(() => {
-        clearInterval(interval)
-        if (recorder.state !== 'inactive') recorder.stop()
-      }, duration * 1000)
-    } catch (err) {
-      console.error('Recorder error:', err)
-      setErrorMsg('Could not start recording. ' + (err as Error).message)
-      setStatus('error')
-    }
-  }, [duration, captureThumbnail, onCaptured])
+        onCaptured({ snapshots: [...snapshotsRef.current] })
+      }, duration * 1000),
+    )
+  }, [duration, captureSnapshot, onCaptured, stopEverything])
 
-  const retake = useCallback(() => {
-    if (recordingUrl) URL.revokeObjectURL(recordingUrl)
-    setRecordingUrl(null)
-    setThumbnail(null)
-    setCountdown(duration)
-    setStatus('ready')
-  }, [recordingUrl, duration])
+  const countdownLabel = `00:${String(Math.max(1, countdown)).padStart(2, '0')}`
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2 text-xs font-semibold">
-        <Video className="h-3.5 w-3.5 text-gold" /> {label}
-      </div>
-
-      <div className="relative mx-auto aspect-[4/3] w-full max-w-[280px] overflow-hidden rounded-2xl border-2 border-gold/30 bg-black">
-        {/* Live preview (mirrored) */}
-        {status !== 'done' && (
-          <video
-            ref={liveRef}
-            playsInline
-            muted
-            className="h-full w-full object-cover"
-            style={{ transform: 'scaleX(-1)' }}
-          />
-        )}
-        {/* Recorded preview */}
-        {status === 'done' && recordingUrl && (
-          <video src={recordingUrl} controls autoPlay loop playsInline className="h-full w-full object-cover" />
-        )}
-
-        {/* Scanning overlay while recording */}
-        {status === 'recording' && (
-          <>
-            <div className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-up" />
-            <motion.div
-              className="pointer-events-none absolute left-2 right-2 h-0.5 bg-up shadow-[0_0_12px_var(--up)]"
-              initial={{ top: '12%' }}
-              animate={{ top: ['12%', '82%', '12%'] }}
-              transition={{ repeat: Infinity, duration: 1.8, ease: 'easeInOut' }}
+      {/* Circular dark-mode live preview frame */}
+      <div className="relative mx-auto h-[224px] w-[224px]">
+        <div className="absolute inset-0 overflow-hidden rounded-full border-2 border-gold/40 bg-black shadow-lg">
+          {/* Mirror wrapper (CSS mirror) + zoom-animated <video> inside it */}
+          <div className="absolute inset-0" style={{ transform: 'scaleX(-1)' }}>
+            <motion.video
+              ref={liveRef}
+              playsInline
+              muted
+              autoPlay
+              className="h-full w-full object-cover"
+              animate={
+                status === 'recording'
+                  ? { scale: [1, 1.12, 1.04, 1] }
+                  : { scale: 1 }
+              }
+              transition={{ duration, times: [0, 0.45, 0.75, 1], ease: 'easeInOut' }}
             />
-            <div className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-down px-2 py-0.5 text-[10px] font-bold text-white">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" /> REC {countdown}s
+          </div>
+
+          {/* Pulsing face-guide ring while verifying */}
+          {status === 'recording' && (
+            <div className="pointer-events-none absolute inset-[10%] animate-pulse rounded-full border-2 border-up/80" />
+          )}
+
+          {/* REC indicator + countdown */}
+          {status === 'recording' && (
+            <div className="absolute left-1/2 top-4 flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1 backdrop-blur-sm">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-red-500" />
+              <span className="font-mono text-[10px] font-bold tracking-widest text-white">
+                REC {countdownLabel}
+              </span>
             </div>
-          </>
-        )}
+          )}
 
-        {/* Starting overlay */}
-        {status === 'starting' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
-            <Loader2 className="h-6 w-6 animate-spin text-gold" />
-            <span className="text-xs">Starting camera…</span>
-          </div>
-        )}
+          {/* Starting overlay */}
+          {status === 'starting' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-muted-foreground">
+              <Loader2 className="h-6 w-6 animate-spin text-gold" />
+              <span className="text-xs">Starting camera…</span>
+            </div>
+          )}
 
-        {/* Error overlay */}
-        {status === 'error' && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center">
-            <AlertCircle className="h-7 w-7 text-down" />
-            <span className="text-[11px] text-muted-foreground">{errorMsg}</span>
-          </div>
-        )}
+          {/* Error overlay */}
+          {status === 'error' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 p-5 text-center">
+              <AlertCircle className="h-7 w-7 text-down" />
+              <span className="text-[11px] leading-snug text-muted-foreground">{errorMsg}</span>
+            </div>
+          )}
 
-        {/* Done checkmark */}
-        {status === 'done' && (
-          <div className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-up text-white">
-            <Check className="h-4 w-4" />
-          </div>
-        )}
+          {/* Done checkmark */}
+          {status === 'done' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/50">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-up text-white ring-4 ring-up/30">
+                <Check className="h-6 w-6" />
+              </div>
+              <span className="text-xs font-semibold text-up">Live verification complete</span>
+            </div>
+          )}
+        </div>
       </div>
 
-      <p className="text-center text-[11px] text-muted-foreground">{hint}</p>
+      {/* Instructional text */}
+      <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-muted-foreground">
+        <ScanFace className="h-3.5 w-3.5 shrink-0 text-gold" />
+        Hold still and look at the camera
+      </p>
+      <p className="text-center text-[10px] text-muted-foreground/70">
+        Live face check · no video is recorded or stored — only still photos
+      </p>
 
+      {/* Controls */}
       {status === 'ready' && (
-        <Button type="button" className="bg-gold-gradient h-10 w-full font-semibold text-primary-foreground" onClick={startRecording}>
-          <Camera className="mr-1 h-4 w-4" /> Start Recording ({duration}s)
+        <Button
+          type="button"
+          className="bg-gold-gradient h-10 w-full font-semibold text-primary-foreground"
+          onClick={runVerification}
+        >
+          <Camera className="mr-1 h-4 w-4" /> Start Live Verification ({duration}s)
         </Button>
       )}
       {status === 'recording' && (
         <Button type="button" disabled className="h-10 w-full">
-          <Loader2 className="mr-1 h-4 w-4 animate-spin" /> Recording… {countdown}s
+          <Loader2 className="mr-1 h-4 w-4 animate-spin" /> Verifying… {countdownLabel}
         </Button>
       )}
-      {status === 'done' && (
-        <Button type="button" variant="outline" className="h-10 w-full border-border" onClick={retake}>
-          <RefreshCw className="mr-1 h-4 w-4" /> Retake
-        </Button>
+      {status === 'error' && (
+        <div className="space-y-2">
+          <Button type="button" className="h-10 w-full" onClick={start}>
+            <RefreshCw className="mr-1 h-4 w-4" /> Retry Camera
+          </Button>
+          {onSkip && (
+            <button
+              type="button"
+              onClick={onSkip}
+              className="w-full text-center text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+            >
+              Continue without live photo
+            </button>
+          )}
+        </div>
       )}
     </div>
   )

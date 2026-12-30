@@ -12,8 +12,9 @@ import { apiFetch, getStoredToken } from '@/lib/api-client'
 import { compressImage, formatBytes } from '@/lib/compress-image'
 import { ShieldCheck, Loader2, Upload, Check, ChevronRight, ArrowLeft, IdCard, MapPin, User, CheckCircle2, Clock, XCircle, AlertCircle } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
+import { LiveCameraCapture } from '@/components/kyc/camera-capture'
 
-type Step = 'info' | 'name' | 'id' | 'submitting' | 'done'
+type Step = 'info' | 'name' | 'id' | 'live' | 'submitting' | 'done'
 
 interface DocState {
   id: string | null
@@ -43,6 +44,8 @@ export function KycModal() {
   const [frontDoc, setFrontDoc] = useState<DocState>(EMPTY_DOC)
   const [backDoc, setBackDoc] = useState<DocState>(EMPTY_DOC)
   const [submitting, setSubmitting] = useState(false)
+  const [selfieUploading, setSelfieUploading] = useState(false)
+  const [liveKey, setLiveKey] = useState(0)
   const frontFileRef = useRef<HTMLInputElement>(null)
   const backFileRef = useRef<HTMLInputElement>(null)
 
@@ -56,7 +59,7 @@ export function KycModal() {
     if (!open) {
       const t = setTimeout(() => {
         setStep('info'); setFirstName(''); setFatherName(''); setGrandfatherName(''); setCity(''); setIdType('')
-        setFrontDoc(EMPTY_DOC); setBackDoc(EMPTY_DOC)
+        setFrontDoc(EMPTY_DOC); setBackDoc(EMPTY_DOC); setSelfieUploading(false); setLiveKey(0)
       }, 300)
       return () => clearTimeout(t)
     }
@@ -125,11 +128,43 @@ export function KycModal() {
     }
   }
 
-  async function submit() {
+  /** Upload one live-verification snapshot (side='selfie') via the KYC upload API. */
+  async function uploadSnapshot(blob: Blob): Promise<string> {
+    const form = new FormData()
+    form.append('file', blob, `live-photo-${Date.now()}.jpg`)
+    form.append('side', 'selfie')
+    const token = getStoredToken()
+    const headers: Record<string, string> = {}
+    if (token) headers['Authorization'] = `Bearer ${token}`
+    const res = await fetch('/api/kyc/upload', { method: 'POST', body: form, headers })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error((data as any)?.error || 'Live photo upload failed')
+    return (data as any).id as string
+  }
+
+  /** Live camera verification finished — upload snapshots, then submit. */
+  async function handleLiveCaptured({ snapshots }: { snapshots: Blob[] }) {
+    setSelfieUploading(true)
+    try {
+      // Upload sequentially — concurrent writes can lock the SQLite db.
+      const selfieIds: string[] = []
+      for (const blob of snapshots) {
+        selfieIds.push(await uploadSnapshot(blob))
+      }
+      await submit(selfieIds)
+    } catch (err: any) {
+      toast({ variant: 'destructive', title: 'Live verification failed', description: err.message || 'Could not upload the live photo. Please retry.' })
+      setLiveKey((k) => k + 1) // remount the camera so the user can retry
+    } finally {
+      setSelfieUploading(false)
+    }
+  }
+
+  async function submit(selfieIds: string[] = []) {
     setSubmitting(true)
     setStep('submitting')
     try {
-      const documents = [frontDoc.id, backDoc.id].filter((d): d is string => !!d)
+      const documents = [frontDoc.id, backDoc.id, ...selfieIds].filter((d): d is string => !!d)
       await apiFetch('/api/kyc', {
         method: 'POST',
         body: JSON.stringify({ fullName, city, idType, documents }),
@@ -138,7 +173,7 @@ export function KycModal() {
       setStep('done')
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Submission failed', description: err.message })
-      setStep('id')
+      setStep('live')
     } finally {
       setSubmitting(false)
     }
@@ -227,15 +262,10 @@ export function KycModal() {
             </motion.div>
           )}
 
-          {/* STEP 1: Name + City */}
+          {/* STEP 1a: Full name + city */}
           {step === 'name' && (
             <motion.div key="name" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">1</span>
-                Personal Information
-                <span className="ml-auto flex h-6 w-6 items-center justify-center rounded-full border border-border text-muted-foreground">2</span>
-                <span className="text-muted-foreground">ID Document</span>
-              </div>
+              <Stepper active={1} />
               <div className="space-y-3">
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground"><User className="mr-1 inline h-3 w-3" />First Name</Label>
@@ -265,15 +295,10 @@ export function KycModal() {
             </motion.div>
           )}
 
-          {/* STEP 2: ID type + upload (front + back) */}
+          {/* STEP 1b: ID type + upload (front + back) */}
           {step === 'id' && (
             <motion.div key="id" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
-              <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full border border-primary text-primary">1</span>
-                <span className="text-muted-foreground">Personal Information</span>
-                <span className="ml-auto flex h-6 w-6 items-center justify-center rounded-full bg-primary text-primary-foreground">2</span>
-                ID Document
-              </div>
+              <Stepper active={2} />
 
               <div className="space-y-1.5">
                 <Label className="text-xs text-muted-foreground"><IdCard className="mr-1 inline h-3 w-3" />Choose your ID type</Label>
@@ -315,11 +340,33 @@ export function KycModal() {
               <Button
                 className="w-full bg-primary font-semibold text-primary-foreground"
                 disabled={!idType || !frontDoc.id || !backDoc.id || submitting}
-                onClick={submit}
+                onClick={() => setStep('live')}
               >
-                {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <>Submit for Review <ChevronRight className="ml-1 h-4 w-4" /></>}
+                Continue to Live Verification <ChevronRight className="ml-1 h-4 w-4" />
               </Button>
               <button onClick={() => setStep('name')} className="w-full text-center text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="mr-1 inline h-3 w-3" />Back</button>
+            </motion.div>
+          )}
+
+          {/* STEP 2: Live camera verification (still JPEG snapshots only — no video) */}
+          {step === 'live' && (
+            <motion.div key="live" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
+              <Stepper active={3} />
+              <LiveCameraCapture
+                key={liveKey}
+                duration={4}
+                onCaptured={handleLiveCaptured}
+                onSkip={() => submit()}
+              />
+              {selfieUploading && (
+                <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-secondary/30 py-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                  Uploading live photos & submitting…
+                </div>
+              )}
+              {!selfieUploading && (
+                <button onClick={() => setStep('id')} className="w-full text-center text-xs text-muted-foreground hover:text-foreground"><ArrowLeft className="mr-1 inline h-3 w-3" />Back</button>
+              )}
             </motion.div>
           )}
 
@@ -347,6 +394,37 @@ export function KycModal() {
         </AnimatePresence>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** 3-stage progress indicator: Personal Info → ID Document → Live Check */
+function Stepper({ active }: { active: 1 | 2 | 3 }) {
+  const stages = ['Personal Info', 'ID Document', 'Live Check']
+  return (
+    <div className="flex items-center gap-1.5 text-[10px] font-semibold">
+      {stages.map((label, i) => {
+        const n = i + 1
+        const isActive = n === active
+        const isDone = n < active
+        return (
+          <div key={label} className="flex items-center gap-1.5">
+            {i > 0 && <span className="text-muted-foreground/40">·</span>}
+            <span
+              className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] ${
+                isActive
+                  ? 'bg-primary text-primary-foreground'
+                  : isDone
+                  ? 'bg-primary/15 text-primary'
+                  : 'border border-border text-muted-foreground'
+              }`}
+            >
+              {isDone ? <Check className="h-3 w-3" /> : n}
+            </span>
+            <span className={isActive ? 'text-foreground' : 'text-muted-foreground'}>{label}</span>
+          </div>
+        )
+      })}
+    </div>
   )
 }
 

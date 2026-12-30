@@ -132,6 +132,13 @@ export async function POST(req: NextRequest) {
       data: { applicationId: application.id },
     })
 
+    // Clean up stale documents that belong to this application but were NOT
+    // part of this submission — e.g. live-verification photos (side='selfie')
+    // left over from an earlier attempt, or replaced ID photos.
+    await db.kycDocument.deleteMany({
+      where: { applicationId: application.id, id: { notIn: documents } },
+    })
+
     // Update the user record so the UI reflects "pending".
     // Also update the user's display name with the full name they entered
     // in KYC (first + father + grandfather) — so their profile name is

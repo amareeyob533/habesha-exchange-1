@@ -673,8 +673,11 @@ export function UsersAdmin() {
                               {app.documents.map((doc) => (
                                 <div key={doc.id} className="space-y-1">
                                   <div className="flex items-center justify-between">
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-gold">
-                                      {doc.side === 'back' ? 'Back of ID' : 'Front of ID'}
+                                    <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                                      {doc.side === 'selfie' ? 'Live Verification Photo' : doc.side === 'back' ? 'Back of ID' : 'Front of ID'}
+                                      {doc.side === 'selfie' && (
+                                        <span className="rounded-full bg-up/15 px-1.5 py-0.5 text-[8px] font-black tracking-widest text-up ring-1 ring-up/30">LIVE</span>
+                                      )}
                                     </span>
                                     {doc.deleteAfter && (
                                       <span className="text-[9px] text-muted-foreground">
@@ -685,7 +688,7 @@ export function UsersAdmin() {
                                   <div className="rounded border border-border overflow-hidden">
                                     <img
                                       src={`/api/kyc/document?id=${doc.id}`}
-                                      alt={`${doc.side} of ID`}
+                                      alt={doc.side === 'selfie' ? 'Live verification photo' : `${doc.side} of ID`}
                                       className="w-full max-h-[180px] object-contain bg-black/30"
                                     />
                                   </div>

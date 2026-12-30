@@ -60,7 +60,7 @@ export async function apiFetch<T = any>(
   return data as T
 }
 
-export async function uploadFile(url: string, file: File): Promise<{ url: string }> {
+export async function uploadFile(url: string, file: File): Promise<{ url: string; id?: string; fileName?: string; size?: number }> {
   const form = new FormData()
   form.append('file', file)
   const token = getStoredToken()

@@ -9,7 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useUI } from '@/hooks/use-ui'
 import { useToast } from '@/hooks/use-toast'
 import { apiFetch } from '@/lib/api-client'
-import { LifeBuoy, Loader2, MessageCircle, Check, ExternalLink } from 'lucide-react'
+import { LifeBuoy, Loader2, Check, ExternalLink, Send } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
 
 export function SupportModal() {
@@ -19,6 +19,9 @@ export function SupportModal() {
   const [message, setMessage] = useState('')
   const [loading, setLoading] = useState(false)
   const [done, setDone] = useState<string | null>(null)
+
+  const TELEGRAM_USER = '@MS_suport1'
+  const TELEGRAM_URL = 'https://t.me/MS_suport1'
 
   function close() {
     useUI.setState({ supportOpen: false })
@@ -39,8 +42,7 @@ export function SupportModal() {
         method: 'POST',
         body: JSON.stringify({ subject, message }),
       })
-      const whatsapp = process.env.NEXT_PUBLIC_WHATSAPP || '+251906045336'
-      setDone(whatsapp)
+      setDone(TELEGRAM_USER)
       toast({ title: 'Ticket created', description: 'Our team will get back to you.' })
     } catch (err: any) {
       toast({ variant: 'destructive', title: 'Failed', description: err.message })
@@ -70,20 +72,20 @@ export function SupportModal() {
               </div>
               <h3 className="mt-3 text-lg font-bold">Message received</h3>
               <p className="mt-1 max-w-xs text-sm text-muted-foreground">
-                Thanks for reaching out! For the fastest response, message us directly on WhatsApp — it's the quickest way to reach our team.
+                Thanks for reaching out! For the fastest response, message us directly on Telegram — it's the quickest way to reach our team.
               </p>
-              <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#25D366]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#25D366]">
-                <MessageCircle className="h-3 w-3" /> FASTEST WAY TO REACH US
+              <div className="mt-2 inline-flex items-center gap-1 rounded-full bg-[#229ED9]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#229ED9]">
+                <Send className="h-3 w-3" /> FASTEST WAY TO REACH US
               </div>
               <a
-                href={`https://wa.me/${done.replace(/[^0-9]/g, '')}`}
+                href={TELEGRAM_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-[#229ED9] px-4 py-3 text-sm font-bold text-white transition-opacity hover:opacity-90"
               >
-                <MessageCircle className="h-4 w-4" /> Chat on WhatsApp <ExternalLink className="h-3 w-3" />
+                <Send className="h-4 w-4" /> Chat on Telegram <ExternalLink className="h-3 w-3" />
               </a>
-              <div className="mt-2 text-xs text-muted-foreground">{done}</div>
+              <div className="mt-2 text-xs font-semibold text-muted-foreground">{done}</div>
               <Button variant="outline" className="mt-3 w-full" onClick={close}>Close</Button>
             </motion.div>
           ) : (

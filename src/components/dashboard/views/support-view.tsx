@@ -12,13 +12,13 @@ import {
   Dialog, DialogContent, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog'
 import { motion } from 'framer-motion'
-import { LifeBuoy, MessageCircle, Send, Mail, Clock, Plus, Loader2, Headphones, ExternalLink, Mic, Square, X } from 'lucide-react'
+import { LifeBuoy, MessageCircle, Send, Clock, Plus, Loader2, Headphones, ExternalLink, Mic, Square, X } from 'lucide-react'
 import { useUI } from '@/hooks/use-ui'
 import { useVoiceRecorder } from '@/hooks/use-voice-recorder'
 import { VoiceMessage } from '@/components/support/voice-message'
 
-const ADMIN_EMAIL = 'amareeyob533@gmail.com'
-const WHATSAPP = process.env.NEXT_PUBLIC_WHATSAPP || '+251906045336'
+const TELEGRAM_USER = '@MS_suport1'
+const TELEGRAM_URL = 'https://t.me/MS_suport1'
 
 interface Reply {
   id: string
@@ -147,28 +147,19 @@ export function SupportView() {
         <p className="text-sm text-muted-foreground">We're here to help, 24/7</p>
       </div>
 
-      {/* Contact cards */}
-      <div className="grid gap-4 md:grid-cols-3">
+      {/* Contact cards — Telegram on top: the fastest way to reach us */}
+      <div className="grid gap-4 md:grid-cols-2">
         <div className="glass-card gradient-border rounded-2xl p-5 shadow-gold">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#25D366]/15 text-[#25D366]">
-            <MessageCircle className="h-5 w-5" />
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#229ED9]/15 text-[#229ED9]">
+            <Send className="h-5 w-5" />
           </div>
-          <div className="mt-3 text-base font-bold">WhatsApp</div>
-          <p className="mt-1 text-xs font-semibold text-[#25D366]">⚡ Fastest way to reach us</p>
-          <a href={`https://wa.me/${WHATSAPP.replace(/[^0-9]/g, '')}`} target="_blank" rel="noopener noreferrer" className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#25D366] py-2.5 text-sm font-bold text-white hover:opacity-90">
-            <MessageCircle className="h-4 w-4" /> Chat now <ExternalLink className="h-3 w-3" />
+          <div className="mt-3 text-base font-bold">Telegram</div>
+          <p className="mt-1 text-xs font-semibold text-[#229ED9]">⚡ Fastest way to reach us</p>
+          <a href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer" className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-[#229ED9] py-2.5 text-sm font-bold text-white hover:opacity-90">
+            <Send className="h-4 w-4" /> Chat now <ExternalLink className="h-3 w-3" />
           </a>
-          <div className="mt-2 text-center text-xs text-muted-foreground">{WHATSAPP}</div>
-        </div>
-
-        <div className="glass-card gradient-border rounded-2xl p-5">
-          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-gold/10 text-gold">
-            <Mail className="h-5 w-5" />
-          </div>
-          <div className="mt-3 text-base font-bold">Email Support</div>
-          <p className="mt-1 text-xs text-muted-foreground">Send us a message anytime</p>
-          <a href={`mailto:${ADMIN_EMAIL}`} className="mt-3 block w-full rounded-xl border border-gold/30 bg-gold/5 py-2.5 text-center text-sm font-bold text-gold hover:bg-gold/10">
-            {ADMIN_EMAIL}
+          <a href={TELEGRAM_URL} target="_blank" rel="noopener noreferrer" className="mt-2 block text-center text-xs font-semibold text-muted-foreground hover:text-[#229ED9] hover:underline">
+            {TELEGRAM_USER}
           </a>
         </div>
 

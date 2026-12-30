@@ -348,20 +348,20 @@ export function KycModal() {
             </motion.div>
           )}
 
-          {/* STEP 2: Live camera verification (still JPEG snapshots only — no video) */}
+          {/* STEP 2: Live camera verification (single still JPEG snapshot — no video) */}
           {step === 'live' && (
             <motion.div key="live" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="space-y-4">
               <Stepper active={3} />
               <LiveCameraCapture
                 key={liveKey}
-                duration={4}
+                duration={3}
                 onCaptured={handleLiveCaptured}
                 onSkip={() => submit()}
               />
               {selfieUploading && (
                 <div className="flex items-center justify-center gap-2 rounded-lg border border-border bg-secondary/30 py-2 text-xs text-muted-foreground">
                   <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                  Uploading live photos & submitting…
+                  Uploading live photo & submitting…
                 </div>
               )}
               {!selfieUploading && (

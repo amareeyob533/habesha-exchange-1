@@ -7,8 +7,8 @@ import { motion } from 'framer-motion'
 
 interface LiveCameraCaptureProps {
   /**
-   * Called when the live verification finishes. Contains 1–3 still JPEG
-   * snapshots captured silently from the live preview.
+   * Called when the live verification finishes. Contains ONE still JPEG
+   * snapshot captured silently from the live preview.
    * NO video is ever recorded, saved or uploaded.
    */
   onCaptured: (result: { snapshots: Blob[] }) => void
@@ -26,15 +26,15 @@ type Status = 'starting' | 'ready' | 'recording' | 'done' | 'error'
  * - Opens the FRONT camera (`facingMode: 'user'`, no audio).
  * - On "Start": runs a `duration`-second verification sequence with a pulsing
  *   REC indicator + countdown and a smooth zoom animation on the preview.
- * - During the sequence it silently captures 1–3 still JPEG snapshots from
- *   the live <video> into an offscreen canvas (mirrored to match the selfie
- *   preview, JPEG-compressed). No MediaRecorder, no video file, ever.
+ * - Mid-sequence it silently captures ONE still JPEG snapshot from the live
+ *   <video> into an offscreen canvas (mirrored to match the selfie preview,
+ *   JPEG-compressed). No MediaRecorder, no video file, ever.
  * - When the sequence ends it stops all camera tracks and reports the
- *   snapshots via onCaptured.
+ *   snapshot via onCaptured.
  */
 export function LiveCameraCapture({
   onCaptured,
-  duration = 4,
+  duration = 3,
   onSkip,
 }: LiveCameraCaptureProps) {
   const liveRef = useRef<HTMLVideoElement>(null)
@@ -132,17 +132,15 @@ export function LiveCameraCapture({
     }, 1000)
     timersRef.current.push(setTimeout(() => clearInterval(tick), duration * 1000))
 
-    // Silent still snapshots while the animation runs (1–3 JPEGs).
+    // One silent still snapshot mid-sequence (single JPEG — one picture is enough).
     const at = (ms: number) =>
       timersRef.current.push(
         setTimeout(() => {
           const snap = captureSnapshot()
-          if (snap && snapshotsRef.current.length < 3) snapshotsRef.current.push(snap)
+          if (snap && snapshotsRef.current.length === 0) snapshotsRef.current.push(snap)
         }, ms),
       )
-    at(1100)
-    at(2200)
-    at(3300)
+    at(Math.round(duration * 500))
 
     // End of sequence: stop ALL camera tracks, then hand over the snapshots.
     timersRef.current.push(
@@ -234,7 +232,7 @@ export function LiveCameraCapture({
         Hold still and look at the camera
       </p>
       <p className="text-center text-[10px] text-muted-foreground/70">
-        Live face check · no video is recorded or stored — only still photos
+        Live face check · no video is recorded or stored — only one still photo
       </p>
 
       {/* Controls */}

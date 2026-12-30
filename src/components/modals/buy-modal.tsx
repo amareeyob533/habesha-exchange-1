@@ -47,7 +47,7 @@ export function BuyModal() {
     if (!open) {
       const t = setTimeout(() => {
         setStep('amount'); setAmount(''); setBankCode(''); setCopied(false)
-        setCanProceed(false); setCountdownStarted(false); setScreenshotUrl(null); setScreenshotId(null); setScreenshotName(''); setTxnCode(''); setCountdown(20)
+        setScreenshotUrl(null); setScreenshotId(null); setScreenshotName(''); setTxnCode('')
       }, 300)
       return () => clearTimeout(t)
     }

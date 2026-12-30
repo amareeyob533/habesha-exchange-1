@@ -18,14 +18,14 @@ export async function POST(req: NextRequest) {
       data: {
         userId: user.id,
         title: 'Support Ticket Received',
-        message: 'We received your message. For urgent matters, contact us on WhatsApp.',
+        message: 'We received your message. For urgent matters, contact us on Telegram.',
         type: 'info',
       },
     })
-    await sendPushNotification(user.id, { title: 'Support Ticket Received', body: 'We received your message. For urgent matters, contact us on WhatsApp.' }).catch(() => {})
+    await sendPushNotification(user.id, { title: 'Support Ticket Received', body: 'We received your message. For urgent matters, contact us on Telegram.' }).catch(() => {})
     return NextResponse.json({
       ok: true,
-      whatsapp: process.env.NEXT_PUBLIC_WHATSAPP || '+251900000000',
+      telegram: '@MS_suport1',
     })
   } catch (err: any) {
     return NextResponse.json({ error: err?.message }, { status: 500 })

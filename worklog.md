@@ -2359,3 +2359,43 @@ Git: committed as 98005ee, pushed to origin/main (21522d7..98005ee).
 
 Stage Summary:
 - The Ethiopian New Year popup now works on production. The first user to load the dashboard after the deploy triggers the auto-seed (once), which creates the broadcast in the production Postgres DB + notifies all users. Every subsequent user then sees the Adey Abeba flower popup when they sign in. No admin credentials or manual broadcast needed.
+
+---
+Task ID: TELEGRAM-SUPPORT-LIVECHECK
+Agent: main
+Task: (1) KYC live check should capture ONE picture only. (2) Support page: add Telegram username @MS_suport1 as the fastest contact option at the top, remove the WhatsApp and Gmail/email contact options, and make the username link open the Telegram chat.
+
+Changes:
+- src/components/kyc/camera-capture.tsx:
+  * Live verification now captures exactly ONE still JPEG snapshot (taken mid-sequence at duration/2 ms) instead of 3 snapshots. Guard ensures only one is ever pushed.
+  * Default sequence duration 4s → 3s (snappier since one picture is enough).
+  * Updated all doc comments + the on-screen privacy text: "no video is recorded or stored — only one still photo".
+- src/components/modals/kyc-modal.tsx:
+  * duration prop 4 → 3 for the live camera step; "Uploading live photo & submitting…" text updated to singular.
+- src/components/dashboard/views/support-view.tsx:
+  * Removed the WhatsApp card and the Email/Gmail contact card entirely (constants ADMIN_EMAIL + WHATSAPP deleted).
+  * NEW Telegram card in the FIRST/top position (gold shadow emphasis): Send icon in Telegram blue (#229ED9), "⚡ Fastest way to reach us" badge, "Chat now" button + the @MS_suport1 username itself — both open https://t.me/MS_suport1 (the Telegram chat) in a new tab.
+  * "Open a Ticket" card kept as the second option; grid now md:grid-cols-2.
+- src/components/modals/support-modal.tsx:
+  * After a ticket is created, the "Message received" screen now points users to Telegram ("FASTEST WAY TO REACH US" → Chat on Telegram → https://t.me/MS_suport1) instead of WhatsApp.
+- src/app/api/support/route.ts:
+  * Ticket-received notification text now says "contact us on Telegram"; response returns telegram username instead of the WhatsApp number.
+- src/components/modals/buy-modal.tsx (drive-by fix):
+  * The modal-close reset effect called three state setters that don't exist (setCanProceed/setCountdownStarted/setCountdown — leftovers from another modal), throwing "setCanProceed is not defined" at runtime and breaking the Buy modal state reset. Removed them.
+- src/lib/api-client.ts (drive-by fix):
+  * Widened uploadFile() return type to include the id/fileName/size fields the buy/upload API actually returns (fixes pre-existing TS2339 in buy-modal).
+
+Browser verification (Agent Browser end-to-end):
+- Created test user telegramtest@example.com, signed in, opened Support view:
+  * Exactly 2 contact cards; first = "Telegram ⚡ Fastest way to reach us Chat now @MS_suport1", second = "Open a Ticket".
+  * Both "Chat now" and "@MS_suport1" links resolve to https://t.me/MS_suport1.
+  * DOM contains no "WhatsApp", "Gmail", "Email Support", the old +251 number, or the old email.
+- Opened "New Ticket" modal, submitted a test ticket: done screen shows Telegram + @MS_suport1 link (https://t.me/MS_suport1).
+- Walked the full KYC flow: Start Verification → name/city → National ID + front/back uploads → Live Check step shows "only one still photo" text (no camera in headless env — expected) → "Continue without live photo" → submitted for review successfully.
+- Buy modal open/close no longer throws the ReferenceError.
+- tsc: 0 errors in all touched files. eslint: only the 2 pre-existing issues (camera-capture mount effect + support-view visibility handler), both verified pre-existing via git stash.
+
+Git: committed and pushed to origin/main.
+
+Stage Summary:
+- The KYC live check now takes a single picture (faster 3s sequence) instead of three. Support contact is now Telegram-first: the @MS_suport1 card sits on top of the support page with a "Chat now" button that opens the Telegram chat, WhatsApp and Gmail options are gone everywhere (support page, ticket modal, ticket notification), and the Buy-modal runtime crash was fixed along the way.

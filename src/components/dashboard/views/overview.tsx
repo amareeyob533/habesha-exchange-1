@@ -7,9 +7,10 @@ import { useLiveRate } from '@/hooks/use-live-rate'
 import { formatUsd, timeAgo } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { AnimatePresence, motion } from 'framer-motion'
-import { ArrowDownToLine, ArrowUpFromLine, Send, Plus, TrendingUp, ShoppingCart, LineChart, ArrowLeftRight, TrendingDown, Eye, EyeOff } from 'lucide-react'
+import { ArrowDownToLine, ArrowUpFromLine, Send, Plus, TrendingUp, ShoppingCart, LineChart, ArrowLeftRight, TrendingDown, Eye, EyeOff, FileText } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { MiniMarketOverview } from '@/components/dashboard/views/mini-market'
+import { VerificationModal } from '@/components/modals/verification-modal'
 
 export function OverviewView() {
   const { user, totalUsd, notifications } = useAuth()
@@ -158,7 +159,8 @@ function QuickStat({ icon: Icon, label, value, onClick }: { icon: any; label: st
  * and next-update countdown. The rate changes between 185 and 187 at
  * random intervals (2/10/30 min).
  */
-/* Auto-sliding cinematic carousel: National Bank of Ethiopia + M_S Trading partnership */
+/* Auto-sliding cinematic carousel: National Bank of Ethiopia + M_S Trading partnership.
+ * Tapping it opens the verification letters (chooser -> letter). */
 function CinematicCarousel() {
   const slides = [
     {
@@ -173,6 +175,7 @@ function CinematicCarousel() {
     },
   ]
   const [index, setIndex] = useState(0)
+  const [lettersOpen, setLettersOpen] = useState(false)
 
   // Auto-slide every 2 seconds
   useEffect(() => {
@@ -185,11 +188,17 @@ function CinematicCarousel() {
   const slide = slides[index]
 
   return (
+    <>
     <motion.div
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ delay: 0.3, duration: 0.6 }}
-      className="relative mt-4 overflow-hidden rounded-xl"
+      whileHover={{ scale: 1.01 }}
+      whileTap={{ scale: 0.99 }}
+      role="button"
+      aria-label="Open verification letters"
+      onClick={() => setLettersOpen(true)}
+      className="relative mt-4 cursor-pointer overflow-hidden rounded-xl"
     >
       <div className="bg-gold-glow pointer-events-none absolute inset-0 z-10 opacity-20" />
       <div className="relative" style={{ height: '120px' }}>
@@ -210,6 +219,10 @@ function CinematicCarousel() {
       <div className="pointer-events-none absolute bottom-2 left-3 z-10 text-[10px] font-semibold text-foreground/80">
         {slide.caption}
       </div>
+      {/* Tap hint chip */}
+      <div className="pointer-events-none absolute right-3 top-2 z-10 inline-flex items-center gap-1 rounded-full bg-black/50 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-gold ring-1 ring-gold/40 backdrop-blur-sm">
+        <FileText className="h-3 w-3" /> Tap for letters
+      </div>
       {/* Slide indicator dots */}
       <div className="absolute bottom-2 right-3 z-10 flex gap-1.5">
         {slides.map((s, i) => (
@@ -217,7 +230,10 @@ function CinematicCarousel() {
             key={s.src}
             type="button"
             aria-label={`Show ${s.alt}`}
-            onClick={() => setIndex(i)}
+            onClick={(e) => {
+              e.stopPropagation()
+              setIndex(i)
+            }}
             className={cn(
               'h-1.5 rounded-full transition-all',
               i === index ? 'w-4 bg-gold' : 'w-1.5 bg-foreground/30 hover:bg-foreground/50'
@@ -226,6 +242,11 @@ function CinematicCarousel() {
         ))}
       </div>
     </motion.div>
+
+    {/* Verification & partnership letters — kept OUTSIDE the clickable carousel,
+        so portal clicks (dialog close etc.) don't re-trigger the carousel onClick. */}
+    <VerificationModal open={lettersOpen} onOpenChange={setLettersOpen} />
+    </>
   )
 }
 

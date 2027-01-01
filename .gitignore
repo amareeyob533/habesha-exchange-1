@@ -60,3 +60,4 @@ server.log
 # database
 /db/
 /db/*.db
+download/

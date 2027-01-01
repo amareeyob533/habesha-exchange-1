@@ -24,6 +24,7 @@ import { PushPermissionBanner } from '@/components/dashboard/push-banner'
 import { GiftBoxPopup, pickUnseenGiftBroadcast, type GiftBroadcast } from '@/components/effects/gift-box-popup'
 import { NewYearPopup, pickUnseenNewYearBroadcast, type NewYearBroadcast } from '@/components/effects/new-year-popup'
 import { NewYear2027Popup, pickUnseenNewYear2027Broadcast, type NewYear2027Broadcast } from '@/components/effects/new-year-2027-popup'
+import { NotificationToasts } from '@/components/effects/notification-toasts'
 import { WarningPopup } from '@/components/effects/warning-popup'
 import { useUI } from '@/hooks/use-ui'
 import { useAuth } from '@/hooks/use-auth'
@@ -40,6 +41,8 @@ export function DashboardShell() {
   // Ensures we only call the New Year auto-seed routes once per session.
   const newYearSeededRef = useRef(false)
   const newYear2027SeededRef = useRef(false)
+  // Ensures we only trigger the daily trade invite once per session.
+  const tradeInviteSeededRef = useRef(false)
 
   const isAdmin = user?.email?.toLowerCase() === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'amareeyob533@gmail.com').toLowerCase()
 
@@ -91,6 +94,15 @@ export function DashboardShell() {
         } catch {
           // soft fail — the broadcast check below still works
         }
+      }
+      // Daily Telegram-style trade invite — "come and trade / buy USDT".
+      // Idempotent: users already invited in the last 24h are skipped, so
+      // this is safe to call on every dashboard load. Fans out a web push
+      // to registered users' devices + an in-app notification that pops
+      // up as a Telegram-style toast (see NotificationToasts).
+      if (!tradeInviteSeededRef.current) {
+        tradeInviteSeededRef.current = true
+        apiFetch('/api/notifications/trade-invite', { method: 'POST' }).catch(() => {})
       }
       const data = await apiFetch<{ broadcasts: (GiftBroadcast & NewYearBroadcast & NewYear2027Broadcast)[] }>('/api/broadcasts')
       const list = data.broadcasts || []
@@ -200,6 +212,8 @@ export function DashboardShell() {
       {/* Ethiopian New Year popup — shows when an unseen New Year broadcast is available */}
       <NewYearPopup broadcast={newYearBroadcast} onClose={() => setNewYearBroadcast(null)} />
       <WarningPopup />
+      {/* Telegram-style toasts — new notifications pop in top-right with a ding */}
+      <NotificationToasts />
     </div>
   )
 }

@@ -2436,3 +2436,37 @@ Git: committed locally as bdce10a. NOTE: push to origin/main FAILED — the sand
 
 Stage Summary:
 - Every user who logs in within the next 7 days sees an attractive New Year 2027 + Christmas popup: a decorated Christmas tree floating in falling snow with fireworks and gold "2027" digits. Tapping the tree bursts confetti and reveals the bilingual New Year message card with Like + Thank-you actions. The first dashboard load after deploy auto-seeds the broadcast (idempotent), which fans out a notification + web push to every user. After 7 days the broadcast expires and the popup stops showing automatically.
+
+---
+Task ID: TELEGRAM-NOTIFICATIONS
+Agent: main
+Task: Notifications have to be like Telegram — whenever a registered user has a notification, the website tells him to come and trade and buy USDT.
+
+Changes:
+- src/app/api/notifications/trade-invite/route.ts (NEW):
+  * Telegram-style daily trade invite. Two triggers: POST (auth required — auto-called once per session when any signed-in user's dashboard loads) and GET (for a daily cron; guarded by CRON_SECRET when set, Vercel sends the Bearer header automatically).
+  * Fans out to every registered user who has NOT received a trade invite in the last 24h: an in-app Notification row (type 'trade-invite') + a web push to their subscribed devices — pushes reach users even when the site is closed, exactly like a Telegram channel. Idempotent + throttled: repeat calls invite 0 users.
+  * 4 rotating invite variants (one per calendar day, same for all users), e.g. "USDT is ready for you 💰 — Don't miss today's rate — come and trade, buy USDT in minutes with local bank transfer." Bilingual flavor (ዛሬ ይግብዙ!).
+- src/components/effects/notification-toasts.tsx (NEW):
+  * Telegram-style toast layer for ALL new notifications (trade invites, deposit approvals, support replies, New Year greetings…). New arrivals slide into the top-right corner as Telegram-dark cards (#17212B) with the signature blue stripe (#229ED9), round logo avatar, bold title, message preview, "now" timestamp and "Habesha Exchange" sender label. Max 3 stacked, auto-dismiss after 6.5s.
+  * Synthesized "ding-dong" via Web Audio API (no audio asset; throttled; never throws) + navigator.vibrate buzz on mobile — like Telegram's ping. Toast click → getNotificationTarget navigation.
+  * Baseline logic: first fetchMe snapshot after login seeds the seen-set; unread items younger than 2 minutes still toast (fresh news pings, old unread stays quiet in the bell). Reset on logout.
+- src/components/dashboard/dashboard-shell.tsx:
+  * Wired <NotificationToasts/> above all popups (z-210) + auto-calls POST /api/notifications/trade-invite once per session (tradeInviteSeededRef, same pattern as the New Year seeds, fire-and-forget).
+- src/components/dashboard/notification-panel.tsx:
+  * getNotificationTarget (now exported, reused by the toasts): titles containing "trade"/"usdt" → 'exchange' view — no other notification title matches, so this is trade-invite-only.
+  * handleClick: 'exchange' targets ALSO open the Buy USDT modal (useUI.openBuy) — one click from notification to buying USDT.
+- vercel.json (NEW): daily cron at 09:00 UTC → GET /api/notifications/trade-invite, so registered users who haven't opened the site still get the daily push (Vercel sends CRON_SECRET automatically when the env var is set).
+
+Browser verification (Agent Browser):
+- Dev DB was empty after sandbox recycling (0 users), so registered a fresh user toasttest@example.com through the UI — this exercised the "newly registered user" path end-to-end.
+- After signup the dashboard auto-fired the trade invite; the Telegram-style toast popped in top-right: DOM-verified bg #17212B, 4px stripe #229ED9, text "USDT is ready for you 💰 | now | Don't miss today's rate — come and trade, buy USDT in minutes with local bank transfer. | Habesha Exchange".
+- Toast click → Exchange view + Buy USDT modal open (hasBuyModal: true). Clicking the entry inside the notification panel does the same.
+- DB: exactly 1 notification row, type 'trade-invite'. Second POST → invited:0; cron GET → invited:0 (24h throttle holds); unauthenticated POST → 401.
+- No console/page errors. tsc: 0 errors in changed files (63 pre-existing elsewhere). eslint: only 3 pre-existing ternary warnings + 0 new.
+- Note: the New Year 2027 popup was NOT re-verified this session because the recycled dev DB has no admin user (seed returns no_admin by design) — its code is untouched from commit d24aff8.
+
+Git: committed locally; push attempted to origin/main.
+
+Stage Summary:
+- Notifications now behave like Telegram: while the user is on the site every new notification slides in as a dark blue-striped toast with a synthesized ding + vibration, and clicking it jumps straight to the relevant screen (trade invites land on the Exchange screen with the Buy USDT modal open). Registered users are invited to "come and trade and buy USDT" daily — an in-app notification + a device web push even when they haven't opened the site (daily cron), capped at one invite per user per 24h.

@@ -29,9 +29,15 @@ interface Broadcast {
 /**
  * Map a notification to the view it should navigate to when clicked.
  * Returns null if the notification isn't clickable.
+ * Exported — the Telegram-style toasts (notification-toasts.tsx) reuse it.
  */
-function getNotificationTarget(title: string): ViewKey | null {
+export function getNotificationTarget(title: string): ViewKey | null {
   const t = title.toLowerCase()
+  // Trade invites ("come and trade / buy USDT") open the Exchange screen
+  // + the Buy USDT modal — no other notification title contains trade/usdt.
+  if (t.includes('trade') || t.includes('usdt')) {
+    return 'exchange'
+  }
   if (t.includes('deposit') || t.includes('withdraw') || t.includes('buy order') || t.includes('transfer') || t.includes('reward') || t.includes('exchange')) {
     return 'transactions'
   }
@@ -126,6 +132,11 @@ export function NotificationPanel() {
     if (target) {
       close()
       setView(target)
+      // Trade invites land on the Exchange screen with the Buy USDT modal
+      // open — one click from the notification to buying USDT.
+      if (target === 'exchange') {
+        useUI.getState().openBuy()
+      }
     }
   }
 

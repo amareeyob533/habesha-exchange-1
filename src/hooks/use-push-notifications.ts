@@ -55,7 +55,7 @@ export function usePushNotifications() {
       // 4. Subscribe to push
       const sub = await reg.pushManager.subscribe({
         userVisibleOnly: true,
-        applicationServerKey: urlBase64ToUint8Array(publicKey),
+        applicationServerKey: urlBase64ToUint8Array(vapidRes.publicKey),
       })
 
       // 5. Send the subscription to the server
@@ -78,11 +78,36 @@ export function usePushNotifications() {
     }
   }, [])
 
+  // AUTO-HEAL subscription: if the user ALREADY granted notification
+  // permission but this device has no push subscription (browsers drop
+  // subscriptions over time, new device, service-worker update), silently
+  // (re)subscribe — no permission prompt appears, since permission is
+  // already granted. Without this, "granted" users can silently stop
+  // receiving pushes forever. This is what keeps pushes being delivered
+  // "whenever the user connects to the Internet" — even without opening
+  // the website, FCM delivers the queued message to this subscription.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    ;(async () => {
+      try {
+        if (!('Notification' in window) || Notification.permission !== 'granted') return
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return
+        const reg = await navigator.serviceWorker.getRegistration('/')
+        if (!reg) return
+        const existing = await reg.pushManager.getSubscription()
+        if (existing) return // already subscribed on this device
+        await subscribe() // silent — permission already granted
+      } catch {
+        // silent — next dashboard load will try again
+      }
+    })()
+  }, [subscribe])
+
   return { permission, subscribed, loading, subscribe }
 }
 
 // Convert a base64url VAPID public key to a Uint8Array (required by PushManager).
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = '='.repeat((4 - (base64String.length % 4)) % 4)
   const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/')
   const rawData = typeof window !== 'undefined' ? window.atob(base64) : Buffer.from(base64, 'base64').toString('binary')

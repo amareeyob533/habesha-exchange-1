@@ -2483,3 +2483,35 @@ Changes:
 
 Stage Summary:
 - origin/main is up to date; the site's production deploy now includes the New Year 2027 popup and the Telegram-style notification experience. On the first user dashboard load after deploy, /api/broadcasts/new-year-2027 auto-seeds the 7-day broadcast (notification + web push fan-out to every user), and /api/notifications/trade-invite invites all registered users to come and trade/buy USDT (daily, 24h throttle).
+
+---
+Task ID: PUSH-DELIVERY-FIX
+Agent: main
+Task: Notifications must appear in the normal notification list and be pushed whenever the user connects to the Internet — even if he never opens the website.
+
+Root cause found (production bug):
+- src/hooks/use-push-notifications.ts subscribed with `applicationServerKey: urlBase64ToUint8Array(publicKey)` — `publicKey` is an UNDEFINED variable (should be `vapidRes.publicKey`). Every "Enable Notifications" tap crashed with ReferenceError inside try/catch → returned false silently → NO DEVICE EVER SUBSCRIBED → web push never reached anyone. The bug existed on origin/main since the push feature landed.
+
+Changes:
+- src/hooks/use-push-notifications.ts:
+  * FIXED the subscribe crash: applicationServerKey now uses vapidRes.publicKey (the key actually fetched from /api/push/vapid). This is the fix that makes "Enable Notifications" actually register a device.
+  * AUTO-HEAL subscription: on dashboard load, if notification permission is already 'granted' but the device has no live push subscription (browsers drop subscriptions, new device, SW update), silently (re)subscribes — no permission prompt (already granted). Keeps delivery alive without user action.
+  * urlBase64ToUint8Array return typed Uint8Array<ArrayBuffer> (fixes pre-existing TS2322).
+- src/lib/push.ts:
+  * All web-push sends now carry TTL = 86400 (24h). The push service (FCM/APNs) HOLDS the message while the device is offline and DELIVERS IT THE MOMENT the device reconnects to the Internet — even if the user never opens the website. (Without TTL, queued messages can be dropped early.)
+- Dev .env: generated a local VAPID keypair (dev only, not committed) so the subscribe path is testable in the sandbox; /api/push/vapid now returns the key on the preview.
+- download/vapid-keys-setup.txt (deliverable, NOT committed): the generated keypair + steps to add VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY to Vercel env vars. User must configure these in Vercel — push cannot work in production without them.
+
+Already-correct pieces re-verified (no changes needed):
+- The trade invite DOES appear in the normal notification list (panel shows "USDT is ready for you 💰" alongside the broadcast notifications).
+- In-app fan-out runs on every dashboard load (any signed-in user) + daily cron 09:00 UTC (vercel.json) — so pushes go out daily even if nobody opens the site; with TTL=24h each message waits for the device to come online.
+
+Verification:
+- tsc: clean on changed files. eslint: clean.
+- Browser (preview, logged in): notification panel lists the trade invite + both broadcasts; VAPID route returns the public key; banner renders. Note: the sandbox's headless browser auto-DENIES the OS permission prompt, so the final OS-level grant step can't be simulated here — the fixed code path (vapidRes.publicKey) is now type-checked and the undefined-variable crash is gone.
+- Safari/iOS: web push only works when the site is installed to the Home Screen (Apple limitation); Android/Chrome + desktop work directly.
+
+Git: committed and pushed to origin/main.
+
+Stage Summary:
+- Fixed the production bug that silently broke ALL push subscriptions (undefined `publicKey` variable), added a 24h TTL so FCM holds each notification until the user's device connects to the Internet (even without opening the site), and added auto-heal so devices that lost their subscription re-register silently. Remaining user action: add the provided VAPID keys to Vercel env vars + redeploy — then every user who once tapped "Enable Notifications" gets daily "come and trade / buy USDT" pushes on their device.

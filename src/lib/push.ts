@@ -67,6 +67,13 @@ export async function sendPushNotification(userId: string, payload: PushPayload)
 
     const deadEndpoints: string[] = []
 
+    // TTL = how long the push service (FCM/APNs) HOLDS the message when the
+    // device is offline, and delivers it the moment the device reconnects
+    // to the Internet — even if the user never opens the website.
+    // 24 hours: long enough to catch a device coming online later today;
+    // tomorrow's invite (daily cron / next site visit) replaces it after.
+    const PUSH_TTL_SECONDS = 24 * 60 * 60
+
     // Send to all devices — each one is independent
     await Promise.all(
       subs.map(async (sub) => {
@@ -77,6 +84,7 @@ export async function sendPushNotification(userId: string, payload: PushPayload)
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
             message,
+            { TTL: PUSH_TTL_SECONDS },
           )
         } catch (err: any) {
           // 404 / 410 = subscription expired → remove it

@@ -432,10 +432,22 @@ export function isNewYearSeen(broadcastId: string): boolean {
  * A New Year broadcast is detected by its title containing "New Year" or
  * "Enkutatash" or "ዓመት" (case-insensitive), OR by the message containing
  * the Adey Abeba flower emoji 🌼.
+ *
+ * NOTE: Gregorian New Year 2027 / Christmas broadcasts (detected by "2027",
+ * "Christmas" or the 🎄 emoji) are EXCLUDED here — those are handled by the
+ * separate NewYear2027 popup.
  */
 export function pickUnseenNewYearBroadcast(broadcasts: NewYearBroadcast[]): NewYearBroadcast | null {
   const NEW_YEAR_RE = /new year|enkutatash|ዓመት|ማዕለ|መለወጫ/i
+  // 2027 / Christmas broadcast markers — must NOT be picked by this picker.
+  const GREGORIAN_2027_RE = /2027|christmas/i
   for (const b of broadcasts) {
+    const is2027 =
+      GREGORIAN_2027_RE.test(b.title) ||
+      GREGORIAN_2027_RE.test(b.message) ||
+      b.title.includes('🎄') ||
+      b.message.includes('🎄')
+    if (is2027) continue
     const isNY =
       NEW_YEAR_RE.test(b.title) ||
       NEW_YEAR_RE.test(b.message) ||

@@ -23,6 +23,7 @@ import { BottomNav } from '@/components/dashboard/bottom-nav'
 import { PushPermissionBanner } from '@/components/dashboard/push-banner'
 import { GiftBoxPopup, pickUnseenGiftBroadcast, type GiftBroadcast } from '@/components/effects/gift-box-popup'
 import { NewYearPopup, pickUnseenNewYearBroadcast, type NewYearBroadcast } from '@/components/effects/new-year-popup'
+import { NewYear2027Popup, pickUnseenNewYear2027Broadcast, type NewYear2027Broadcast } from '@/components/effects/new-year-2027-popup'
 import { WarningPopup } from '@/components/effects/warning-popup'
 import { useUI } from '@/hooks/use-ui'
 import { useAuth } from '@/hooks/use-auth'
@@ -35,8 +36,10 @@ export function DashboardShell() {
   const { fetchMe, user } = useAuth()
   const [giftBroadcast, setGiftBroadcast] = useState<GiftBroadcast | null>(null)
   const [newYearBroadcast, setNewYearBroadcast] = useState<NewYearBroadcast | null>(null)
-  // Ensures we only call the New Year auto-seed route once per session.
+  const [newYear2027Broadcast, setNewYear2027Broadcast] = useState<NewYear2027Broadcast | null>(null)
+  // Ensures we only call the New Year auto-seed routes once per session.
   const newYearSeededRef = useRef(false)
+  const newYear2027SeededRef = useRef(false)
 
   const isAdmin = user?.email?.toLowerCase() === (process.env.NEXT_PUBLIC_ADMIN_EMAIL || 'amareeyob533@gmail.com').toLowerCase()
 
@@ -64,13 +67,23 @@ export function DashboardShell() {
   const checkGiftBroadcasts = useCallback(async () => {
     if (isAdmin) return
     if (!getStoredToken()) return
-    // Don't re-check if either popup is already showing.
-    if (giftBroadcast || newYearBroadcast) return
+    // Don't re-check if any popup is already showing.
+    if (giftBroadcast || newYearBroadcast || newYear2027Broadcast) return
     try {
-      // One-time auto-seed: ensure the New Year broadcast exists in the DB.
-      // This is what makes the popup work on production without the admin
-      // having to manually send the broadcast. Idempotent — only creates
-      // the broadcast if it doesn't already exist. Called once per session.
+      // One-time auto-seed: ensure the New Year 2027 (Christmas) broadcast
+      // exists in the DB — created with a 7-day expiry so the popup shows
+      // to every user who logs in during the 7-day window, then auto-hides.
+      // Idempotent; called once per session. Fans out notifications + a
+      // web push to every user when it first creates it.
+      if (!newYear2027SeededRef.current) {
+        newYear2027SeededRef.current = true
+        try {
+          await apiFetch('/api/broadcasts/new-year-2027', { method: 'POST' })
+        } catch {
+          // soft fail — the broadcast check below still works
+        }
+      }
+      // One-time auto-seed: ensure the Ethiopian New Year broadcast exists.
       if (!newYearSeededRef.current) {
         newYearSeededRef.current = true
         try {
@@ -79,9 +92,19 @@ export function DashboardShell() {
           // soft fail — the broadcast check below still works
         }
       }
-      const data = await apiFetch<{ broadcasts: (GiftBroadcast & NewYearBroadcast)[] }>('/api/broadcasts')
+      const data = await apiFetch<{ broadcasts: (GiftBroadcast & NewYearBroadcast & NewYear2027Broadcast)[] }>('/api/broadcasts')
       const list = data.broadcasts || []
-      // New Year popup takes priority (festive occasion).
+      // New Year 2027 (Christmas) popup takes top priority — it is the
+      // current festive occasion.
+      if (!newYear2027Broadcast) {
+        const unseen2027 = pickUnseenNewYear2027Broadcast(list)
+        if (unseen2027) {
+          setNewYear2027Broadcast(unseen2027)
+          return
+        }
+      }
+      // Ethiopian New Year popup next (it excludes the 2027 broadcast in
+      // its own picker, so the two can never collide).
       if (!newYearBroadcast) {
         const unseenNY = pickUnseenNewYearBroadcast(list)
         if (unseenNY) {
@@ -98,7 +121,7 @@ export function DashboardShell() {
     } catch {
       // soft fail
     }
-  }, [isAdmin, giftBroadcast, newYearBroadcast])
+  }, [isAdmin, giftBroadcast, newYearBroadcast, newYear2027Broadcast])
 
   // Check on mount + every 15s for new gift broadcasts.
   // Initial check is deferred to a microtask so we don't trigger a cascading
@@ -172,6 +195,8 @@ export function DashboardShell() {
 
       {/* Gift box popup — shows when an unseen gift broadcast is available */}
       <GiftBoxPopup broadcast={giftBroadcast} onClose={() => setGiftBroadcast(null)} />
+      {/* New Year 2027 + Christmas popup — top priority festive popup (7-day window) */}
+      <NewYear2027Popup broadcast={newYear2027Broadcast} onClose={() => setNewYear2027Broadcast(null)} />
       {/* Ethiopian New Year popup — shows when an unseen New Year broadcast is available */}
       <NewYearPopup broadcast={newYearBroadcast} onClose={() => setNewYearBroadcast(null)} />
       <WarningPopup />

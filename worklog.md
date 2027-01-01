@@ -2399,3 +2399,40 @@ Git: committed and pushed to origin/main.
 
 Stage Summary:
 - The KYC live check now takes a single picture (faster 3s sequence) instead of three. Support contact is now Telegram-first: the @MS_suport1 card sits on top of the support page with a "Chat now" button that opens the Telegram chat, WhatsApp and Gmail options are gone everywhere (support page, ticket modal, ticket notification), and the Buy-modal runtime crash was fixed along the way.
+
+---
+Task ID: NEWYEAR2027-CHRISTMAS-POPUP
+Agent: main
+Task: Send a New Year 2027 animation with a Christmas effect on the website. Show it to ALL users when they log in, from now for up to 7 days. Make the effect good and attractive. Also send a website push notification to users.
+
+Changes:
+- src/components/effects/new-year-2027-popup.tsx (NEW):
+  * New Year 2027 + Christmas popup. Closed scene: continuous falling snow (28 drifting flakes), ambient fireworks (4 repeating radial bursts with flash cores), a CSS-built Christmas tree (3 green gradient tiers + brown trunk + glowing pulsing gold star + 10 twinkling colored ball ornaments), warm halo + 10 orbiting gold sparkles, "HAPPY NEW YEAR" gold label, big gold-gradient "2027" digits dropping in one-by-one with springs + a twinkling ✨, and a pulsing "Tap the tree to open your message 🎄" prompt.
+  * On tree tap: 34-particle confetti explosion (red/green/gold/white/cyan mix of circles + rects) then the festive message card springs in — Christmas-red header gradient + gold "Habesha Exchange" label, ❄️ snowflake dividers, the broadcast message, Like (heart, optimistic + API-synced via /api/broadcasts/react) and "🎄 Thank you!" actions, and 6 floating decorations (🎄❄️🎉⭐🎁✨) around the card.
+  * Shows once per browser (localStorage key newyear2027-seen-{id}); marks /api/broadcasts/seen on display. Exports pickUnseenNewYear2027Broadcast (detects "2027"/"Christmas"/🎄).
+- src/app/api/broadcasts/new-year-2027/route.ts (NEW):
+  * Idempotent auto-seed for the "Happy New Year 2027! 🎄✨" broadcast (bilingual EN+AM message). Creates it with expiresAt = exactly 7 days out → the popup shows to every user who logs in during the 7-day window and auto-hides after (GET /api/broadcasts already filters expired).
+  * On first creation fans out: a Notification row for EVERY user + a web push ("Happy New Year 2027! 🎄✨") to EVERY user. Detection uses "2027"/"🎄" only — cannot collide with the Ethiopian Enkutatash broadcast.
+- src/components/dashboard/dashboard-shell.tsx:
+  * Wired NewYear2027Popup with TOP priority (above the Ethiopian New Year + gift popups). Auto-seeds /api/broadcasts/new-year-2027 once per session before the broadcast check.
+- src/components/effects/new-year-popup.tsx:
+  * pickUnseenNewYearBroadcast now EXCLUDES 2027/Christmas broadcasts (so the Ethiopian flower popup can never render for the 2027 broadcast).
+- src/app/api/broadcasts/new-year/route.ts:
+  * Tightened the Ethiopian auto-seed existence check to Ethiopian-specific markers only (ዓ.ም/Enkutatash/🌼/የዘመን መለወጫ) — removed the generic "New Year" title match so the 2027 broadcast can never block the Enkutatash seed on a fresh DB.
+- Local DB: prisma db push synced a schema drift (User.kycApprovedAt missing; dropped legacy kycRequestedLevel/kycSelfieUrl/kycSelfieVideoUrl columns) — pre-existing drift from sandbox recycling, unrelated to the feature.
+
+Browser verification (Agent Browser + VLM):
+- Signed in as fresh user ny2027test@example.com: the 2027 popup auto-seeded + appeared on login. VLM on closed state: "attractive and festive — cohesive gold/green/dark-blue color scheme... tree with star + ornaments, gold 2027 digits, snow, fireworks... nothing broken, overlapping or misaligned."
+- Tapped the tree: confetti burst + message card. VLM verdict: "✅ Attractive and festive. Clean composition, on-brand colors (crimson + gold), bilingual message, clear CTA hierarchy... Ready to ship — no functional issues detected."
+- Like button: optimistic count → 1, reaction row persisted in DB (reactions: 1).
+- "Thank you!" closes the popup; reload → popup does NOT re-appear (localStorage seen key newyear2027-seen-* set).
+- Fresh device (cleared localStorage) + login → popup shows again (proves every user who logs in during the window sees it).
+- DB checks: broadcast expiresAt = createdAt + 7.00 days exactly; notificationRows: 15 (one per user); seenRows: 1.
+- Seed idempotency: second POST /api/broadcasts/new-year-2027 returns seeded:false, still exactly 1 broadcast row.
+- Notification panel shows "Happy New Year 2027" entry. No console/page errors.
+- tsc: 0 errors in changed files; eslint: only the 2 pre-existing dashboard-shell ternary warnings.
+
+Git: committed locally as bdce10a. NOTE: push to origin/main FAILED — the sandbox was restarted between sessions and the saved GitHub credentials (~/.git-credentials) were lost. The commit is intact locally; push once GitHub auth is re-established.
+
+Stage Summary:
+- Every user who logs in within the next 7 days sees an attractive New Year 2027 + Christmas popup: a decorated Christmas tree floating in falling snow with fireworks and gold "2027" digits. Tapping the tree bursts confetti and reveals the bilingual New Year message card with Like + Thank-you actions. The first dashboard load after deploy auto-seeds the broadcast (idempotent), which fans out a notification + web push to every user. After 7 days the broadcast expires and the popup stops showing automatically.

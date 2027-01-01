@@ -30,15 +30,18 @@ export async function POST() {
     const MESSAGE =
       'ውድ ደንበኛችን እንኳን ለ2019 ዓ.ም. የዘመን መለወጫ በዓል አደረሰዎ!🌼 በዓሉ የሰላም እና የደስታ እንዲሆንልዎ እንመኛለን!\n\nHABESHA EXCHANGE ✅️'
 
-    // Look for an existing New Year broadcast by title/message match.
+    // Look for an existing Ethiopian New Year broadcast by title/message match.
     // We use plain string contains (case-sensitive is fine here since the
     // Amharic title is always the same). This works on both SQLite (dev)
     // and Postgres (production).
+    // NOTE: we deliberately match ONLY Ethiopian-specific markers (ዓ.ም,
+    // Enkutatash, 🌼, የዘመን መለወጫ) — NOT the generic English "New Year" —
+    // so the Gregorian New Year 2027 🎄 broadcast can never satisfy this
+    // check and block the Enkutatash seed on a fresh DB.
     const existing = await db.broadcast.findFirst({
       where: {
         OR: [
           { title: { contains: 'ዓ.ም' } },
-          { title: { contains: 'New Year' } },
           { title: { contains: 'Enkutatash' } },
           { message: { contains: '🌼' } },
           { message: { contains: 'የዘመን መለወጫ' } },
